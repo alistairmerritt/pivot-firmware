@@ -89,7 +89,7 @@ esphome:
   # refuses a tag that does not match it.
   project:
     name: "Made with Merritt.Pivot"
-    version: "0.0.35"
+    version: "0.0.36"
   on_boot:
     # LIST form (a list of automations), not a single mapping. ESPHome merges
     # packages by recursively merging mappings and CONCATENATING lists. In
@@ -2513,15 +2513,17 @@ script:
   # Script used to fetch the first active timer (Stored in global first_active_timer)
   - id: fetch_first_active_timer
     then:
+      # The running timer finishing first. Not seeded from the first timer
+      # in the list: that could be a paused one, which then stayed on the
+      # ring, frozen, while another timer ran.
       - lambda: |
-          const auto &timers = id(va).get_timers();
-          auto output_timer = *timers.begin();
-          for (const auto &timer : timers) {
-            if (timer.is_active && timer.seconds_left <= output_timer.seconds_left) {
-              output_timer = timer;
+          bool found = false;
+          for (const auto &timer : id(va).get_timers()) {
+            if (timer.is_active && (!found || timer.seconds_left < id(first_active_timer).seconds_left)) {
+              id(first_active_timer) = timer;
+              found = true;
             }
           }
-          id(first_active_timer) = output_timer;
 
   # Script used to check if a timer is active (Stored in global is_timer_active)
   - id: check_if_timers_active
@@ -3049,6 +3051,22 @@ voice_assistant:
   volume_multiplier: 1
   on_client_connected:
     - lambda: id(init_in_progress) = false;
+    # The device keeps its own copy of each timer and only drops one when
+    # Home Assistant says it finished or was cancelled. After a Home
+    # Assistant restart, or a finish missed while offline, that never comes,
+    # and a dead timer would stay on the ring (hiding the Control Mode gauge)
+    # until a reboot. So drop them all when Home Assistant connects, through
+    # the same cancel path Home Assistant uses; the Pivot integration then
+    # sends the live ones again.
+    - lambda: |-
+        std::vector<std::string> stale;
+        for (const auto &timer : id(va).get_timers()) stale.push_back(timer.id);
+        for (const auto &timer_id : stale) {
+          api::VoiceAssistantTimerEventResponse msg;
+          msg.event_type = api::enums::VOICE_ASSISTANT_TIMER_CANCELLED;
+          msg.timer_id = StringRef(timer_id);
+          id(va).on_timer_event(msg);
+        }
     - micro_wake_word.start:
     - lambda: id(voice_assistant_phase) = ${voice_assist_idle_phase_id};
     - script.execute: control_leds
