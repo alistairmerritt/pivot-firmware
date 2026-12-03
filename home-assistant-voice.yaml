@@ -89,7 +89,7 @@ esphome:
   # refuses a tag that does not match it.
   project:
     name: "Made with Merritt.Pivot"
-    version: "0.0.34"
+    version: "0.0.35"
   on_boot:
     # LIST form (a list of automations), not a single mapping. ESPHome merges
     # packages by recursively merging mappings and CONCATENATING lists. In
@@ -735,46 +735,6 @@ switch:
           duration: 1.0s
       # Refresh the LED ring
       - script.execute: control_leds
-      # If this was a Pivot timer alert (timer_state == alerting), notify HA
-      # so the integration knows the alarm was dismissed (by button, stop wake
-      # word, or 15-minute timeout).  Guarded so native voice-assistant timers
-      # (which also use timer_ringing) don't interfere with Pivot timer state.
-      - if:
-          condition:
-            text_sensor.state:
-              id: ha_timer_state
-              state: "alerting"
-          then:
-            - homeassistant.action:
-                action: select.select_option
-                data:
-                  entity_id: select.${device_suffix}_timer_state
-                  option: idle
-            # Put Dim LEDs When Idle back as it was before the timer started:
-            # the timer turns it off while running. On when there is no saved
-            # value, which is how an older Timer Control blueprint expects it.
-            - if:
-                condition:
-                  lambda: 'return id(ha_timer_restore_dim).has_state() && id(ha_timer_restore_dim).state == "off";'
-                then:
-                  - homeassistant.action:
-                      action: switch.turn_off
-                      data:
-                        entity_id: switch.${device_suffix}_dim_when_idle
-                else:
-                  - homeassistant.action:
-                      action: switch.turn_on
-                      data:
-                        entity_id: switch.${device_suffix}_dim_when_idle
-            - if:
-                condition:
-                  lambda: 'return id(ha_timer_restore_dim).has_state();'
-                then:
-                  - homeassistant.action:
-                      action: text.set_value
-                      data:
-                        entity_id: text.${device_suffix}_timer_restore_dim
-                        value: ""
     on_turn_on:
       # Duck audio
       - mixer_speaker.apply_ducking:
@@ -797,9 +757,8 @@ switch:
       # an earlier one was cut short — and, being a Pivot alarm, its timer
       # silently reset to idle. Same fix as upstream #677.
       - script.execute: timer_ringing_timeout
-  # Silent mode switch — when on, the alarm LED ring and wake word still
-  # activate but the alarm sound is suppressed.  Controlled by the blueprint
-  # before setting timer_state to alerting.  Off by default.
+  # Silent mode switch — when on, a finished timer still lights the ring and
+  # can be stopped by voice, but the alarm sound is suppressed. Off by default.
   - platform: template
     id: timer_silent_mode
     name: "Timer Silent Mode"
@@ -1382,24 +1341,6 @@ text_sensor:
               id(bank_mirror_g_3) = (hval(hex[3]) << 4) | hval(hex[4]);
               id(bank_mirror_b_3) = (hval(hex[5]) << 4) | hval(hex[6]);
             }
-  # Pivot timer state — when set to 'alerting' by the integration, trigger the
-  # native timer alarm (sound + LED ring + button dismiss) exactly as the stock
-  # voice-assistant timer does.  No HA automation or media_player call needed.
-  # Dim LEDs When Idle as it was before the timer started, saved by the timer
-  # blueprints. Read when an alarm is dismissed.
-  - platform: homeassistant
-    id: ha_timer_restore_dim
-    entity_id: text.${device_suffix}_timer_restore_dim
-  - platform: homeassistant
-    id: ha_timer_state
-    entity_id: select.${device_suffix}_timer_state
-    on_value:
-      then:
-        - if:
-            condition:
-              lambda: return x == "alerting";
-            then:
-              - switch.turn_on: timer_ringing
 
 light:
   # Hardware LED ring. Not used because remapping needed
@@ -1779,11 +1720,14 @@ light:
             auto timer_ratio = 12.0f * id(first_active_timer).seconds_left / max(id(first_active_timer).total_seconds , static_cast<uint32_t>(1));
             uint8_t last_led_on = static_cast<uint8_t>(ceil(timer_ratio)) - 1;
             for (uint8_t i = 0; i < 12; i++) {
+              // From led_offset, like the gauge, so the countdown starts at
+              // the same LED however the dial is mounted.
+              uint8_t led = (${led_offset} + i) % 12;
               float brightness_dip = ( i == id(global_led_animation_index) % 12 && i != last_led_on ) ? 0.9f : 1.0f ;
               if (i <= timer_ratio) {
-                it[i] = color * min(255.0f * brightness_dip * (timer_ratio - i) , 255.0f * brightness_dip) ;
+                it[led] = color * min(255.0f * brightness_dip * (timer_ratio - i) , 255.0f * brightness_dip) ;
               } else {
-                it[i] = Color::BLACK;
+                it[led] = Color::BLACK;
               }
             }
             if (id(master_mute_switch).state) {
