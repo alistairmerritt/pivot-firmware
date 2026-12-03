@@ -18,27 +18,6 @@ The key is **required**. ESPHome refuses to build without a valid one, so
 there is no usable default. Use a unique key for each device and keep it
 secret: anyone holding it can control the device and replace its firmware.
 
-### Moving from the OTA password
-
-Pivot firmware v0.0.29 and earlier used an `ota_password`. From v0.0.30 it uses
-OTA encryption instead, which ESPHome requires from 2027.3.0. To update a
-device that has a password:
-
-1. Update ESPHome Device Builder to 2026.10.0 or later.
-2. Click **Install**. If the device's current firmware was built with ESPHome
-   2026.9.0 or later, it already accepts encrypted uploads and this is all
-   you need.
-3. If ESPHome stops with *"the device did not offer encryption; refusing to
-   send the image in plaintext"*, the current firmware is older than that.
-   Change `ref: stable` to `ref: v0.0.29` in the device YAML and install, which
-   gives the device firmware that accepts encrypted uploads. Then change it
-   back to `ref: stable` and install again.
-4. Once the device is on v0.0.30, delete the `ota_password` line from its
-   substitutions, and `pivot_ota_password` from `secrets.yaml` when no device
-   uses it.
-
-Keep `ota_password` until step 4: v0.0.29 still needs it to build.
-
 ### Changing the key
 
 A device only accepts an update encrypted with the key it already has, so
@@ -66,4 +45,4 @@ You will receive a response as soon as reasonably possible. Confirmed vulnerabil
 
 ## Supported versions
 
-Only the latest release of Pivot firmware is actively maintained. If you are running an older version, update to the latest before reporting.
+Only the latest release of Pivot firmware is maintained.
