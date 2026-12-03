@@ -55,7 +55,7 @@ https://alistairmerritt.github.io/pivot/getting-started/
 
 - [Pivot documentation](https://alistairmerritt.github.io/pivot/) — installation, setup, examples and troubleshooting
 - [Pivot project page](https://madewithmerritt.com/pivot/) — hardware overview and demonstrations
-- [Pivot integration](https://github.com/alistairmerritt/pivot-integration) — HACS integration for Home Assistant
+- [Pivot integration](https://github.com/alistairmerritt/pivot-integration) — Home Assistant integration (installed from the Marketplace)
 
 ## License
 
