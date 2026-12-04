@@ -89,7 +89,7 @@ esphome:
   # refuses a tag that does not match it.
   project:
     name: "Made with Merritt.Pivot"
-    version: "0.0.36"
+    version: "0.0.37"
   on_boot:
     # LIST form (a list of automations), not a single mapping. ESPHome merges
     # packages by recursively merging mappings and CONCATENATING lists. In
@@ -493,6 +493,15 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: '0'
+  # True when the announcement playing started within 8 s of the knob, button
+  # or bank changing, so it is Pivot answering the dial: a bank name, a value,
+  # "Press to start". In Control Mode a press that cuts it off also acts on
+  # the bank. An announcement out of the blue, such as an automation's, is
+  # only stopped.
+  - id: announcement_follows_dial
+    type: bool
+    restore_value: no
+    initial_value: 'false'
   # True when device has been idle for >2s and dim_when_idle is active
   - id: led_is_idle
     type: bool
@@ -795,7 +804,8 @@ binary_sensor:
       # Simple Click:
       #   - Abort "things" in order
       #     - Timer
-      #     - Announcements
+      #     - Announcements (in Control Mode, one answering the dial is cut
+      #       off and the press still goes to the bank)
       #     - Voice Assistant Pipeline run
       #     - Music
       #   - Starts the voice assistant if it is not yet running and if the device is not muted.
@@ -825,9 +835,17 @@ binary_sensor:
                                   media_player.is_announcing:
                                     id: external_media_player
                                 then:
-                                  media_player.stop:
-                                    announcement: true
-                                    id: external_media_player
+                                  - media_player.stop:
+                                      announcement: true
+                                      id: external_media_player
+                                  # In Control Mode, cutting off Pivot's answer
+                                  # to the dial also acts on the bank, so "Press
+                                  # to start" can be pressed straight away.
+                                  - if:
+                                      condition:
+                                        lambda: return id(control_mode) && id(announcement_follows_dial);
+                                      then:
+                                        - lambda: id(button_press_event).trigger("single_press");
                                 else:
                                   - if:
                                       condition:
@@ -2891,6 +2909,7 @@ media_player:
     on_volume:
       - script.execute: control_leds
     on_announcement:
+      - lambda: id(announcement_follows_dial) = (millis() - id(last_interaction_ms)) < 8000;
       - mixer_speaker.apply_ducking:
           id: media_mixing_input
           decibel_reduction: 20
