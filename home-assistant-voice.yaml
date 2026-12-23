@@ -316,10 +316,16 @@ api:
               int ab = active_bank_in - 1;  // HA is 1-based, firmware 0-based
               if (ab >= 0 && ab <= 3) id(active_bank) = ab;
 
-              id(bank_value_0) = bank_value_1_in;
-              id(bank_value_1) = bank_value_2_in;
-              id(bank_value_2) = bank_value_3_in;
-              id(bank_value_3) = bank_value_4_in;
+              // Only a real value, within the gauge's 0-100; anything else
+              // keeps the bank's current value.
+              auto bank_value = [](float in, float current) -> float {
+                if (std::isnan(in)) return current;
+                return std::max(0.0f, std::min(100.0f, in));
+              };
+              id(bank_value_0) = bank_value(bank_value_1_in, id(bank_value_0));
+              id(bank_value_1) = bank_value(bank_value_2_in, id(bank_value_1));
+              id(bank_value_2) = bank_value(bank_value_3_in, id(bank_value_2));
+              id(bank_value_3) = bank_value(bank_value_4_in, id(bank_value_3));
 
               auto hval = [](char c) -> int {
                 if (c >= '0' && c <= '9') return c - '0';
@@ -1977,6 +1983,10 @@ sensor:
     on_value:
       then:
         - lambda: |
+            // NaN means Home Assistant sent no value: the entity is
+            // unavailable (the Pivot integration reloading, removed, or not
+            // loaded). Keep the last real value rather than storing NaN.
+            if (std::isnan(x)) return;
             if (!id(bank_updating)) {
               id(bank_value_0) = x;
               if (id(active_bank) == 0) id(control_leds).execute();
@@ -1987,6 +1997,10 @@ sensor:
     on_value:
       then:
         - lambda: |
+            // NaN means Home Assistant sent no value: the entity is
+            // unavailable (the Pivot integration reloading, removed, or not
+            // loaded). Keep the last real value rather than storing NaN.
+            if (std::isnan(x)) return;
             if (!id(bank_updating)) {
               id(bank_value_1) = x;
               if (id(active_bank) == 1) id(control_leds).execute();
@@ -1997,6 +2011,10 @@ sensor:
     on_value:
       then:
         - lambda: |
+            // NaN means Home Assistant sent no value: the entity is
+            // unavailable (the Pivot integration reloading, removed, or not
+            // loaded). Keep the last real value rather than storing NaN.
+            if (std::isnan(x)) return;
             if (!id(bank_updating)) {
               id(bank_value_2) = x;
               if (id(active_bank) == 2) id(control_leds).execute();
@@ -2007,6 +2025,10 @@ sensor:
     on_value:
       then:
         - lambda: |
+            // NaN means Home Assistant sent no value: the entity is
+            // unavailable (the Pivot integration reloading, removed, or not
+            // loaded). Keep the last real value rather than storing NaN.
+            if (std::isnan(x)) return;
             if (!id(bank_updating)) {
               id(bank_value_3) = x;
               if (id(active_bank) == 3) id(control_leds).execute();
@@ -2026,6 +2048,9 @@ sensor:
         - if:
             condition:
               lambda: |-
+                // NaN: no value (the entity is unavailable). Converting it
+                // to int is undefined behaviour, so stop here.
+                if (std::isnan(x)) return false;
                 int bank = (int)round(x) - 1;  // HA is 1-based, firmware 0-based
                 return bank >= 0 && bank <= 3 && bank != id(active_bank);
             then:
@@ -2610,6 +2635,10 @@ script:
                   case 2: cur = id(bank_value_2); break;
                   case 3: cur = id(bank_value_3); break;
                 }
+                // Firmware before 0.0.38 could save NaN here (see the bank
+                // value sensors). min/max with NaN stay NaN, which froze the
+                // bank: start from 0 instead.
+                if (std::isnan(cur)) cur = 0.0f;
                 float next = increase ? min(cur + step, 100.0f) : max(cur - step, 0.0f);
                 switch (id(active_bank)) {
                   case 0: id(bank_value_0) = next; break;
