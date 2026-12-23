@@ -26,6 +26,22 @@ Before opening a PR, verify:
 
 If your change touches bank switching, LED effects, or voice assistant interaction, test those paths specifically.
 
+## Checking a change without hardware
+
+CI validates the firmware with the oldest supported ESPHome and the newest, and checks the integration contract. To do the same locally (Python 3.12):
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install esphome yamllint
+.venv/bin/yamllint -d '{extends: relaxed, rules: {line-length: {max: 200}}}' home-assistant-voice.yaml devices/
+.venv/bin/python ci/contract.py --check
+```
+
+For `esphome config` (and `esphome compile`), make a device file from `devices/example.yaml` with `packages: pivot: !include ../home-assistant-voice.yaml`, `"ci"` for the Wi-Fi secrets and a valid test key such as `aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvMTI=` – the CI job in `.github/workflows/lint.yml` does exactly this – then run `.venv/bin/esphome config ci/device.yaml`. A cold compile downloads ESP-IDF and takes about ten minutes.
+
+### The integration contract
+
+`ci/contract.json` lists every Pivot entity the firmware reads and writes, its actions and their arguments, its button events and its suffix sensor. The Pivot integration keeps a copy and tests against it, so a change to any of these must be made on both sides together: change the YAML, run `python ci/contract.py --write`, and copy `ci/contract.json` to the integration's `tests/firmware_contract.json` in the same release. Changing an action's arguments in place breaks every dial on the other version: add a new action instead (as `pivot_sync_settings_v2` did).
+
 ## ESPHome version
 
 Pivot firmware requires **ESPHome Device Builder 2026.10.0 or later** (the `min_version` in `home-assistant-voice.yaml`). Do not introduce dependencies on ESPHome features newer than this without updating `min_version` and noting the change clearly in the PR.
