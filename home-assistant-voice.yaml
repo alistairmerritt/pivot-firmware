@@ -1197,6 +1197,20 @@ binary_sensor:
             id(control_leds).execute();
 
 text_sensor:
+  # The device_suffix this firmware was built with. The Pivot integration
+  # reads it to pre-fill the suffix when the device is added, and raises a
+  # Repairs notice if it differs from the Pivot entry's (the knob then
+  # writes to entities that don't exist, silently) or if another Voice PE
+  # reports the same one (both dials would drive one set of entities).
+  # Published a few seconds after boot (the scheduler's first-run offset),
+  # then daily; Home Assistant gets the current value on every connect.
+  - platform: template
+    id: pivot_device_suffix
+    name: "Pivot device suffix"
+    icon: "mdi:identifier"
+    entity_category: diagnostic
+    update_interval: 24h
+    lambda: return {"${device_suffix}"};
   # Sync bank display colours from Pivot integration (hex string e.g. #2889FF).
   # When mirror is on this holds the assigned light's colour; when mirror is off
   # it holds the user's configured colour.  The LED ring always uses bank_r/g/b_N.
